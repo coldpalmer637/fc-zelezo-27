@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: fc-zelezo-27-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start

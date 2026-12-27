@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FC ŽELEZO 27 – Online 1v1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font-family:system-ui,Arial;text-align:center}
+main{max-width:900px;margin:auto;padding:16px}h1{color:#8cff7a;margin:8px 0}
+.panel{background:#1d2b36;border:1px solid #38505f;border-radius:16px;padding:16px;margin:12px auto}
+button,input{font:inherit;border:0;border-radius:10px;padding:12px;margin:5px}
+button{background:#8cff7a;color:#102018;font-weight:800}input{width:min(230px,90%);text-align:center;text-transform:uppercase}
+#status{color:#ffd36a;min-height:26px}#room{font-size:28px;letter-spacing:5px;color:#8cff7a}
+#game{display:none}canvas{width:100%;max-width:760px;background:#168344;border:4px solid #eee;border-radius:12px;touch-action:none}
+.controls{display:flex;justify-content:space-between;max-width:600px;margin:8px auto}
+.controls button{width:90px;height:58px;font-size:20px;touch-action:none}
+.small{font-size:13px;color:#c7d2d9}
+</style></head>
+<body><main>
+<h1>⚽ FC ŽELEZO 27</h1><h3>ONLINE 1 PROTI 1</h3>
+<section id="lobby" class="panel">
+<p>Vytvoř místnost nebo se připoj k soupeři.</p>
+<button id="create">Vytvořit místnost</button><br>
+<input id="code" maxlength="6" placeholder="6MÍSTNÝ KÓD">
+<button id="join">Připojit se</button>
+<p id="room"></p><p id="status">Čekám na připojení.</p>
+<p class="small">Online hra potřebuje spuštěný server. Adresu serveru nastav v souboru index.html v proměnné SERVER_URL.</p>
+</section>
+<section id="game" class="panel">
+<div>Ty: <b id="you">–</b> | Soupeř: <b id="them">–</b></div>
+<h2 id="score">0 : 0</h2>
+<canvas id="field" width="760" height="440"></canvas>
+<div class="controls"><div><button data-key="up">▲</button><br><button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button></div><button id="kick">STŘELA</button></div>
+<button id="leave">Opustit zápas</button>
+<p class="small">Ovládání: šipky / WASD nebo tlačítka. Střela: mezerník / STŘELA.</p>
+</section>
+</main>
+<script>
+const SERVER_URL = "ws://localhost:3000"; // Po nasazení serveru sem vlož jeho adresu, např. wss://moje-hra.example
+let ws, roomCode="", playerId="", mySlot=0, state=null;
+const $=id=>document.getElementById(id);
+const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+function connect(action,code=""){
+  if(ws)ws.close();
+  $("status").textContent="Připojuji se k serveru…";
+  ws=new WebSocket(SERVER_URL);
+  ws.onopen=()=>send({type:action,code});
+  ws.onmessage=e=>{
+    const m=JSON.parse(e.data);
+    if(m.type==="created"||m.type==="joined"){
+      roomCode=m.code;playerId=m.playerId;mySlot=m.slot;
+      $("room").textContent="KÓD: "+roomCode;
+      $("status").textContent=m.message;
+      $("you").textContent=mySlot===0?"DOMÁCÍ":"HOSTÉ";
+      $("lobby").style.display="none";$("game").style.display="block";
+      state=m.state;draw();
+    }else if(m.type==="state"){state=m.state;draw()}
+    else if(m.type==="info")$("status").textContent=m.message;
+    else if(m.type==="error")$("status").textContent="Chyba: "+m.message;
+    else if(m.type==="opponent-left"){ $("status").textContent="Soupeř odešel."; }
+  };
+  ws.onerror=()=>{$("status").textContent="Nelze se připojit. Zkontroluj adresu serveru a zda server běží."};
+  ws.onclose=()=>{};
+}
+$("create").onclick=()=>connect("create");
+$("join").onclick=()=>{let c=$("code").value.trim();if(c.length!==6){$("status").textContent="Zadej přesně 6 znaků.";return}connect("join",c)};
+$("leave").onclick=()=>{send({type:"leave"});if(ws)ws.close();$("game").style.display="none";$("lobby").style.display="block";$("room").textContent="";$("status").textContent="Opustil jsi zápas."};
+const keys={up:false,down:false,left:false,right:false};
+function keyMap(k,v){if(k==="ArrowUp"||k==="w"||k==="W")keys.up=v;if(k==="ArrowDown"||k==="s"||k==="S")keys.down=v;if(k==="ArrowLeft"||k==="a"||k==="A")keys.left=v;if(k==="ArrowRight"||k==="d"||k==="D")keys.right=v;if(k===" "&&v)shoot()}
+addEventListener("keydown",e=>{keyMap(e.key,true);if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault()});
+addEventListener("keyup",e=>keyMap(e.key,false));
+document.querySelectorAll("[data-key]").forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));
+});
+function shoot(){send({type:"shoot"})}
+$("kick").addEventListener("pointerdown",shoot);
+setInterval(()=>{if($("game").style.display==="block")send({type:"input",keys})},50);
+const c=$("field"),ctx=c.getContext("2d");
+function draw(){
+ if(!state)return;
+ $("score").textContent=state.score[0]+" : "+state.score[1];
+ $("them").textContent=state.players[1-mySlot]?"PŘIPOJEN":"ČEKÁ SE";
+ ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#168344";ctx.fillRect(0,0,760,440);
+ ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.strokeRect(12,12,736,416);ctx.beginPath();ctx.moveTo(380,12);ctx.lineTo(380,428);ctx.stroke();ctx.beginPath();ctx.arc(380,220,65,0,Math.PI*2);ctx.stroke();
+ ctx.strokeRect(12,150,90,140);ctx.strokeRect(658,150,90,140);
+ function person(p,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(p.x,p.y,15,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#fff";ctx.stroke()}
+ state.players.forEach((p,i)=>{if(p)person(p,i===mySlot?"#ffe45c":"#ff5555")});
+ ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(state.ball.x,state.ball.y,9,0,Math.PI*2);ctx.fill();
+}
+</script></body></html>
