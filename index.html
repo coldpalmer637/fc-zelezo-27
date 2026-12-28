@@ -35,7 +35,7 @@ button{background:#8cff7a;color:#102018;font-weight:800}input{width:min(230px,90
 </section>
 </main>
 <script>
-const SERVER_URL = "ws://localhost:3000"; // Po nasazení serveru sem vlož jeho adresu, např. wss://moje-hra.example
+const SERVER_URL = "wss://fc-zelezo-27-server.onrender.com"; // Po nasazení serveru sem vlož jeho adresu, např. wss://moje-hra.example
 let ws, roomCode="", playerId="", mySlot=0, state=null;
 const $=id=>document.getElementById(id);
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
